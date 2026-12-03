@@ -62,11 +62,18 @@ pytest
 
 Backend on Render (web service), database on Neon (Postgres), email through Resend.
 
+The Neon service policy is in `neon.ts`. From this `backend/` directory, run
+`neon init -y --org-id org-solitary-lab-79611694 --project-id sparkling-wave-77361681 --branch production --services postgres`
+once to link a local checkout, then `neon deploy` to apply the policy and pull
+the pooled `DATABASE_URL` into the ignored `.env`. The API already reads that
+variable through SQLAlchemy and psycopg. Keep database credentials in Render's
+environment settings for the deployed API; a local `.env` is not uploaded by Git.
+
 Render settings:
 
-- Root Directory: `backend`
-- Build Command: `pip install -r requirements.txt`
-- Start Command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"`
+- Root Directory: repository root (leave blank)
+- Build Command: `cd backend && pip install -r requirements.txt`
+- Start Command: `cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"`
 - Health Check Path: `/health`
 
 Render environment variables:
@@ -81,6 +88,9 @@ Render environment variables:
 | `ADMIN_API_KEY` | long random string |
 
 Then set `NEXT_PUBLIC_API_URL` on the frontend host to the Render URL and redeploy the frontend.
+The Nagari-owned production service is `https://nagari-api-prod.onrender.com`.
+Configure a Nagari-owned Resend key before relying on email notifications; demo
+requests are still stored if no email provider is configured.
 
 Notes:
 
