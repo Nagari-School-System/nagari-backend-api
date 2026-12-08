@@ -1,53 +1,57 @@
 # Nagari API
 
-FastAPI service for enquiries submitted through the [Nagari website](https://github.com/Nagari-School-System/nagari). It validates and stores requests, sends a notification through Resend, and exposes admin-key-protected review endpoints.
+FastAPI service for school enquiries from the [Nagari public website](https://github.com/Nagari-School-System/nagari). It validates submissions, stores them in Postgres, and sends a notification through Resend when configured. This service is separate from the [school portal Django API](https://github.com/Nagari-School-System/school_management_system).
 
-Production API: [nagari-api-prod.onrender.com](https://nagari-api-prod.onrender.com/health). Source: `backend/app/`.
+**Production:** [nagari-api-prod.onrender.com](https://nagari-api-prod.onrender.com/health) · **Source:** `backend/app/` · **Database:** Nagari Neon project `sparkling-wave-77361681`.
 
-## Local development
+## Request flow and API
 
-Requires Python 3.12 or newer. Run from `backend/`:
+The contact form sends a school enquiry to `POST /api/demo-requests`. The legacy “demo request” name appears in the route, model and table; it describes a real enquiry, not sample data. The API validates the fields, checks a honeypot and a per-client rate limit, stores the request, and queues email delivery after the response. A failed email does not delete the saved request; `email_sent` remains false.
+
+| Method | Path | Access | Result |
+| --- | --- | --- | --- |
+| GET | `/health` | Public | Process health |
+| POST | `/api/demo-requests` | Public, rate limited | Create an enquiry; returns HTTP 201 |
+| GET | `/api/demo-requests` | `X-Admin-Key` | List requests, optionally filter by `status` and paginate with `limit`/`offset` |
+| PATCH | `/api/demo-requests/{id}/status` | `X-Admin-Key` | Set `New`, `Contacted` or `Completed` |
+| GET | `/docs` | Public | FastAPI OpenAPI UI |
+
+The admin review endpoints are API endpoints, not a browser admin console. Do not put `ADMIN_API_KEY` in the public website.
+
+## Run locally
+
+Use Python 3.12 or newer. From `backend/`:
 
 ```sh
 python -m venv .venv
-# Activate the environment, then:
+# Activate .venv for your shell.
 python -m pip install -r requirements.txt
 cp .env.example .env
-uvicorn app.main:app --reload --port 8000
+python -m uvicorn app.main:app --reload --port 8000
 ```
 
-The default `DATABASE_URL` uses local SQLite. Set `CORS_ORIGINS=http://localhost:3000` for the website. API documentation is at `http://localhost:8000/docs`.
+PowerShell: activate with `.venv\Scripts\Activate.ps1` and copy the template with `Copy-Item .env.example .env`. The template defaults to local SQLite and allows `http://localhost:3000`. Set `RESEND_API_KEY` and a verified `RESEND_FROM` only when testing email delivery; otherwise submissions are still stored. Visit `http://localhost:8000/docs`.
 
-## API
-
-| Method | Path | Access | Purpose |
-| --- | --- | --- | --- |
-| GET | `/health` | Public | Service health |
-| POST | `/api/demo-requests` | Public, rate limited | Submit an enquiry |
-| GET | `/api/demo-requests` | `X-Admin-Key` | List and filter requests |
-| PATCH | `/api/demo-requests/{id}/status` | `X-Admin-Key` | Set `New`, `Contacted`, or `Completed` |
-
-Email delivery happens after the request is saved. If delivery fails, the record remains available and `email_sent` stays false.
-
-## Checks
+## Validate and deploy
 
 ```sh
 cd backend
-pytest
+python -m pytest
 ```
 
-## Production configuration
+Render service `nagari-api-prod` builds `main` from [Nagari-School-System/nagari-backend-api](https://github.com/Nagari-School-System/nagari-backend-api). Its build command is `cd backend && pip install -r requirements.txt`; its start command runs Uvicorn against `app.main:app` on Render's `PORT`. The app creates its SQLAlchemy tables at startup. Render's production `DATABASE_URL` points to the Nagari Neon Postgres database; the local SQLite default is only for development.
 
-Render builds from the repository root with `cd backend && pip install -r requirements.txt` and starts `uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"` from `backend/`. The health check is `/health`.
-
-| Variable | Purpose |
+| Environment variable | Purpose |
 | --- | --- |
-| `DATABASE_URL` | Nagari Neon Postgres connection |
-| `RESEND_API_KEY` | Resend notification credential |
-| `RESEND_FROM` | Verified sender address when available |
-| `NOTIFY_EMAIL` | Inbox for enquiries |
-| `CORS_ORIGINS` | Allowed website origin |
-| `ADMIN_API_KEY` | Secret for review endpoints |
-| `RATE_LIMIT_PER_HOUR` | Per-client submission limit |
+| `DATABASE_URL` | Production Postgres URL; local default is SQLite |
+| `CORS_ORIGINS` | Comma-separated allowed browser origins, including the public website |
+| `RESEND_API_KEY` | Preferred HTTPS email provider credential |
+| `RESEND_FROM` | Sender address; verify it in Resend before production use |
+| `NOTIFY_EMAIL` | Inbox receiving enquiry notifications |
+| `ADMIN_API_KEY` | Server-side key for review endpoints |
+| `RATE_LIMIT_PER_HOUR` | Submission limit per client |
+| `SMTP_*` | Optional fallback when Resend is not configured |
 
-Copy `backend/.env.example` for a local template. The Neon service definition is `backend/neon.ts`; deployment credentials belong in Render and Neon, not in the repository.
+Keep values in Render and ignored `backend/.env`, not in the repository. `backend/neon.ts` records Neon development configuration; it does not replace the Render database environment variable.
+
+For the complete architecture, ownership map, release process and troubleshooting, see the [Nagari project guide](https://github.com/Nagari-School-System/school_management_system/blob/main/docs/PROJECT_GUIDE.md).
